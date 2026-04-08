@@ -1,0 +1,45 @@
+# Python
+.env
+venv/
+.venv/
+__pycache__/
+*.py[cod]
+*.pyc
+*.pyo
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+*.egg-info/
+dist/
+build/
+*.egg
+
+# Node.js
+node_modules/
+.npm/
+.yarn/
+dist/
+build/
+coverage/
+.nyc_output/
+
+# Data & Logs
+data/output/
+data/demo_output/
+logs/
+*.log
+*.tmp
+*.temp
+
+# Scores
+score.json
+
+# IDE
+.vscode/
+.idea/
+*.swp
+*.swo
+
+# OS
+.DS_Store
+Thumbs.db

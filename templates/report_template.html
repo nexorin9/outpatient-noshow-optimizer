@@ -1,0 +1,348 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>门诊爽约分析报告</title>
+    <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.0/dist/chart.umd.min.js"></script>
+    <style>
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
+        body {
+            font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+            background: #f5f7fa;
+            color: #333;
+            padding: 20px;
+        }
+        .container {
+            max-width: 1200px;
+            margin: 0 auto;
+        }
+        .header {
+            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+            color: white;
+            padding: 30px;
+            border-radius: 12px;
+            margin-bottom: 24px;
+            box-shadow: 0 4px 20px rgba(102, 126, 234, 0.3);
+        }
+        .header h1 {
+            font-size: 28px;
+            margin-bottom: 8px;
+        }
+        .header .subtitle {
+            opacity: 0.9;
+            font-size: 14px;
+        }
+        .summary-cards {
+            display: grid;
+            grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
+            gap: 16px;
+            margin-bottom: 24px;
+        }
+        .card {
+            background: white;
+            padding: 20px;
+            border-radius: 10px;
+            box-shadow: 0 2px 8px rgba(0,0,0,0.08);
+        }
+        .card-title {
+            color: #666;
+            font-size: 13px;
+            text-transform: uppercase;
+            letter-spacing: 0.5px;
+            margin-bottom: 8px;
+        }
+        .card-value {
+            font-size: 32px;
+            font-weight: bold;
+            color: #333;
+        }
+        .card-value.warning {
+            color: #e6a23c;
+        }
+        .card-value.danger {
+            color: #f56c6c;
+        }
+        .card-value.success {
+            color: #67c23a;
+        }
+        .section {
+            background: white;
+            border-radius: 10px;
+            padding: 24px;
+            margin-bottom: 20px;
+            box-shadow: 0 2px 8px rgba(0,0,0,0.08);
+        }
+        .section-title {
+            font-size: 18px;
+            font-weight: 600;
+            color: #333;
+            margin-bottom: 20px;
+            padding-bottom: 12px;
+            border-bottom: 2px solid #667eea;
+        }
+        table {
+            width: 100%;
+            border-collapse: collapse;
+        }
+        th {
+            background: #f5f7fa;
+            color: #666;
+            font-weight: 600;
+            text-align: left;
+            padding: 12px 16px;
+            font-size: 13px;
+            text-transform: uppercase;
+        }
+        td {
+            padding: 12px 16px;
+            border-bottom: 1px solid #eee;
+        }
+        tr:hover {
+            background: #fafafa;
+        }
+        .rank-badge {
+            display: inline-block;
+            width: 28px;
+            height: 28px;
+            line-height: 28px;
+            text-align: center;
+            border-radius: 50%;
+            font-size: 12px;
+            font-weight: bold;
+        }
+        .rank-1 { background: #ffd700; color: #333; }
+        .rank-2 { background: #c0c0c0; color: #333; }
+        .rank-3 { background: #cd7f32; color: #fff; }
+        .prob-bar {
+            display: inline-block;
+            height: 8px;
+            background: linear-gradient(90deg, #667eea, #764ba2);
+            border-radius: 4px;
+            vertical-align: middle;
+        }
+        .chart-container {
+            position: relative;
+            height: 300px;
+            margin-bottom: 20px;
+        }
+        .footer {
+            text-align: center;
+            color: #999;
+            font-size: 12px;
+            margin-top: 30px;
+            padding: 20px;
+        }
+        .high-risk-tag {
+            display: inline-block;
+            padding: 2px 8px;
+            background: #f56c6c;
+            color: white;
+            border-radius: 4px;
+            font-size: 11px;
+        }
+        .medium-risk-tag {
+            display: inline-block;
+            padding: 2px 8px;
+            background: #e6a23c;
+            color: white;
+            border-radius: 4px;
+            font-size: 11px;
+        }
+        .export-btn {
+            display: inline-block;
+            padding: 8px 16px;
+            background: #667eea;
+            color: white;
+            border: none;
+            border-radius: 6px;
+            cursor: pointer;
+            font-size: 13px;
+            margin-top: 16px;
+        }
+        .export-btn:hover {
+            background: #5a70d9;
+        }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <div class="header">
+            <h1>门诊爽约分析报告</h1>
+            <div class="subtitle">生成时间: {{ generated_at }}</div>
+        </div>
+
+        <div class="summary-cards">
+            <div class="card">
+                <div class="card-title">总预约数</div>
+                <div class="card-value">{{ summary.total_appointments }}</div>
+            </div>
+            <div class="card">
+                <div class="card-title">高风险患者</div>
+                <div class="card-value danger">{{ summary.high_risk_count }}</div>
+            </div>
+            <div class="card">
+                <div class="card-title">平均爽约概率</div>
+                <div class="card-value warning">{{ "%.1f"|format(summary.average_noshow_probability * 100) }}%</div>
+            </div>
+            <div class="card">
+                <div class="card-title">涉及科室数</div>
+                <div class="card-value success">{{ summary.department_count }}</div>
+            </div>
+        </div>
+
+        <div class="section">
+            <h2 class="section-title">科室爽约率排名</h2>
+            <div class="chart-container">
+                <canvas id="deptChart"></canvas>
+            </div>
+            <table id="deptTable">
+                <thead>
+                    <tr>
+                        <th style="width:60px">排名</th>
+                        <th>科室</th>
+                        <th>预约数</th>
+                        <th>平均爽约概率</th>
+                        <th>高风险数</th>
+                        <th style="width:200px">爽约概率分布</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    {% for dept, data in department_ranking.items() %}
+                    <tr>
+                        <td><span class="rank-badge {% if loop.index <= 3 %}rank-{{ loop.index }}{% endif %}">{{ loop.index }}</span></td>
+                        <td>{{ dept }}</td>
+                        <td>{{ data.total }}</td>
+                        <td>{{ "%.1f"|format(data.avg_noshow_prob * 100) }}%</td>
+                        <td><span class="high-risk-tag">{{ data.high_risk_count }}</span></td>
+                        <td>
+                            <span class="prob-bar" style="width: {{ data.avg_noshow_prob * 200 }}px;"></span>
+                            {{ "%.1f"|format(data.avg_noshow_prob * 100) }}%
+                        </td>
+                    </tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+            <button class="export-btn" onclick="exportTableToCSV('deptTable', 'department_noshow_ranking.csv')">导出CSV</button>
+        </div>
+
+        <div class="section">
+            <h2 class="section-title">高风险患者名单</h2>
+            <table id="highRiskTable">
+                <thead>
+                    <tr>
+                        <th>患者ID</th>
+                        <th>科室</th>
+                        <th>医生</th>
+                        <th>预约日期</th>
+                        <th>预约时间</th>
+                        <th>爽约概率</th>
+                        <th>风险等级</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    {% for patient in high_risk_patients %}
+                    <tr>
+                        <td>{{ patient.patient_id }}</td>
+                        <td>{{ patient.department }}</td>
+                        <td>{{ patient.doctor }}</td>
+                        <td>{{ patient.appointment_date }}</td>
+                        <td>{{ patient.appointment_time }}</td>
+                        <td>{{ "%.1f"|format(patient.noshow_probability * 100) }}%</td>
+                        <td>
+                            {% if patient.noshow_probability >= 0.7 %}
+                            <span class="high-risk-tag">高危</span>
+                            {% else %}
+                            <span class="medium-risk-tag">中危</span>
+                            {% endif %}
+                        </td>
+                    </tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+            <button class="export-btn" onclick="exportTableToCSV('highRiskTable', 'high_risk_patients.csv')">导出CSV</button>
+        </div>
+
+        <div class="section">
+            <h2 class="section-title">优化建议</h2>
+            <div id="suggestions">
+                {% for dept, data in department_ranking.items() %}
+                {% if data.avg_noshow_prob > 0.3 %}
+                <div style="padding: 12px; background: #f5f7fa; border-radius: 6px; margin-bottom: 12px;">
+                    <strong>{{ dept }}</strong>：当前爽约率 {{ "%.1f"|format(data.avg_noshow_prob * 100) }}%，
+                    建议{% if data.avg_noshow_prob > 0.5 %}大幅压缩该科室候诊窗口，优先安排低爽约概率时段{% elif data.avg_noshow_prob > 0.4 %}适当减少该科室高峰时段预约量{% else %}关注高风险患者，提前电话确认{% endif %}。
+                </div>
+                {% endif %}
+                {% endfor %}
+            </div>
+        </div>
+
+        <div class="footer">
+            <p>门诊爽约预测与候诊窗口优化系统 | 生成时间: {{ generated_at }}</p>
+        </div>
+    </div>
+
+    <script>
+        // 科室爽约率柱状图
+        const deptLabels = {{ department_ranking.keys() | list | tojson }};
+        const dept_probs = {{ department_ranking.values() | list | map(attribute='avg_noshow_prob') | list | tojson }};
+
+        new Chart(document.getElementById('deptChart'), {
+            type: 'bar',
+            data: {
+                labels: deptLabels,
+                datasets: [{
+                    label: '平均爽约概率',
+                    data: dept_probs.map(p => p * 100),
+                    backgroundColor: dept_probs.map(p =>
+                        p > 0.5 ? '#f56c6c' : p > 0.3 ? '#e6a23c' : '#67c23a'
+                    ),
+                    borderRadius: 4,
+                }]
+            },
+            options: {
+                responsive: true,
+                maintainAspectRatio: false,
+                plugins: {
+                    legend: { display: false }
+                },
+                scales: {
+                    y: {
+                        beginAtZero: true,
+                        max: 100,
+                        ticks: {
+                            callback: value => value + '%'
+                        }
+                    }
+                }
+            }
+        });
+
+        // 导出表格为CSV
+        function exportTableToCSV(tableId, filename) {
+            const table = document.getElementById(tableId);
+            let csv = [];
+            const rows = table.querySelectorAll('tr');
+            for (let row of rows) {
+                const cols = row.querySelectorAll('td, th');
+                const rowData = [];
+                for (let col of cols) {
+                    let text = col.innerText.replace(/"/g, '""');
+                    rowData.push('"' + text + '"');
+                }
+                csv.push(rowData.join(','));
+            }
+            const csvContent = csv.join('\n');
+            const blob = new Blob(['\ufeff' + csvContent], { type: 'text/csv;charset=utf-8;' });
+            const link = document.createElement('a');
+            link.href = URL.createObjectURL(blob);
+            link.download = filename;
+            link.click();
+        }
+    </script>
+</body>
+</html>

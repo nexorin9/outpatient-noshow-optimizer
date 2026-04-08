@@ -1,0 +1,17 @@
+{
+  "total_appointments": 200,
+  "noshow_count": 65,
+  "noshow_rate": 0.325,
+  "baseline_noshow_rate": 0.3,
+  "optimized_noshow_rate": 0.2686,
+  "departments": {
+    "内科": 0.2308,
+    "外科": 0.36,
+    "儿科": 0.3846,
+    "妇科": 0.2174,
+    "骨科": 0.3846,
+    "眼科": 0.3462,
+    "耳鼻喉科": 0.25,
+    "皮肤科": 0.4167
+  }
+}

@@ -1,0 +1,275 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>门诊爽约预测看板</title>
+  <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.0/dist/chart.umd.min.js"></script>
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body { font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif; background: #f5f7fa; color: #333; }
+    .header { background: #1976d2; color: white; padding: 16px 24px; display: flex; justify-content: space-between; align-items: center; }
+    .header h1 { font-size: 20px; font-weight: 600; }
+    .header-actions { display: flex; gap: 12px; align-items: center; }
+    .btn { padding: 8px 16px; border: none; border-radius: 4px; cursor: pointer; font-size: 14px; }
+    .btn-primary { background: #fff; color: #1976d2; }
+    .btn-primary:hover { background: #e3f2fd; }
+    select { padding: 8px 12px; border: 1px solid rgba(255,255,255,0.3); border-radius: 4px; background: rgba(255,255,255,0.1); color: white; font-size: 14px; }
+    select option { color: #333; }
+    .container { max-width: 1400px; margin: 0 auto; padding: 20px; }
+    .stats-row { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 16px; margin-bottom: 20px; }
+    .stat-card { background: white; border-radius: 8px; padding: 20px; box-shadow: 0 1px 3px rgba(0,0,0,0.1); }
+    .stat-card .label { font-size: 13px; color: #666; margin-bottom: 4px; }
+    .stat-card .value { font-size: 28px; font-weight: 700; color: #1976d2; }
+    .stat-card .sub { font-size: 12px; color: #999; }
+    .charts-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 20px; margin-bottom: 20px; }
+    .chart-card { background: white; border-radius: 8px; padding: 20px; box-shadow: 0 1px 3px rgba(0,0,0,0.1); }
+    .chart-card h3 { font-size: 15px; color: #333; margin-bottom: 16px; font-weight: 600; }
+    .chart-container { position: relative; height: 280px; }
+    .full-width { grid-column: 1 / -1; }
+    .table-card { background: white; border-radius: 8px; padding: 20px; box-shadow: 0 1px 3px rgba(0,0,0,0.1); }
+    .table-card h3 { font-size: 15px; color: #333; margin-bottom: 16px; font-weight: 600; }
+    table { width: 100%; border-collapse: collapse; }
+    th, td { text-align: left; padding: 10px 12px; border-bottom: 1px solid #eee; font-size: 13px; }
+    th { background: #f8f9fa; font-weight: 600; color: #555; }
+    tr:hover { background: #f8f9fa; }
+    .badge { display: inline-block; padding: 2px 8px; border-radius: 12px; font-size: 11px; font-weight: 600; }
+    .badge-high { background: #ffebee; color: #c62828; }
+    .badge-medium { background: #fff3e0; color: #ef6c00; }
+    .badge-low { background: #e8f5e9; color: #2e7d32; }
+    .loading { text-align: center; padding: 40px; color: #999; }
+    .error { text-align: center; padding: 40px; color: #c62828; }
+    @media (max-width: 900px) { .charts-grid { grid-template-columns: 1fr; } }
+  </style>
+</head>
+<body>
+  <div class="header">
+    <h1>门诊爽约预测可视化看板</h1>
+    <div class="header-actions">
+      <select id="departmentFilter">
+        <option value="">全科室</option>
+      </select>
+      <button class="btn btn-primary" onclick="refreshData()">刷新数据</button>
+    </div>
+  </div>
+
+  <div class="container">
+    <div class="stats-row" id="statsRow">
+      <div class="stat-card"><div class="label">总预约数</div><div class="value" id="statTotal">--</div><div class="sub">门诊预约总量</div></div>
+      <div class="stat-card"><div class="label">爽约率</div><div class="value" id="statNoshow">--</div><div class="sub">整体爽约比例</div></div>
+      <div class="stat-card"><div class="label">预测高风险</div><div class="value" id="statHighRisk">--</div><div class="sub">爽约概率≥40%</div></div>
+      <div class="stat-card"><div class="label">优化后空诊率</div><div class="value" id="statOptimized">--</div><div class="sub">CP-SAT优化预测</div></div>
+    </div>
+
+    <div class="charts-grid">
+      <div class="chart-card">
+        <h3>各科室爽约率排名</h3>
+        <div class="chart-container"><canvas id="deptChart"></canvas></div>
+      </div>
+      <div class="chart-card">
+        <h3>时段爽约概率热力图</h3>
+        <div class="chart-container"><canvas id="heatmapChart"></canvas></div>
+      </div>
+      <div class="chart-card full-width">
+        <h3>优化前后空诊率对比</h3>
+        <div class="chart-container"><canvas id="compareChart"></canvas></div>
+      </div>
+    </div>
+
+    <div class="table-card">
+      <h3>高风险患者列表</h3>
+      <table id="highRiskTable">
+        <thead>
+          <tr>
+            <th>患者ID</th>
+            <th>科室</th>
+            <th>医生</th>
+            <th>预约日期</th>
+            <th>时段</th>
+            <th>爽约概率</th>
+            <th>风险等级</th>
+          </tr>
+        </thead>
+        <tbody id="highRiskBody"><tr><td colspan="7" class="loading">加载中...</td></tr></tbody>
+      </table>
+    </div>
+  </div>
+
+  <script>
+    let deptChart, heatmapChart, compareChart;
+    let allPredictions = [];
+    let allDepartments = [];
+    let currentFilter = '';
+
+    async function fetchJSON(url) {
+      try {
+        const r = await fetch(url);
+        if (!r.ok) throw new Error(r.status);
+        return r.json();
+      } catch { return null; }
+    }
+
+    async function refreshData() {
+      const [predictions, optimizations, departments, summary] = await Promise.all([
+        fetchJSON('/api/predictions'),
+        fetchJSON('/api/optimizations'),
+        fetchJSON('/api/departments'),
+        fetchJSON('/api/report-summary')
+      ]);
+
+      if (predictions && predictions.predictions) allPredictions = predictions.predictions;
+      else if (Array.isArray(predictions)) allPredictions = predictions;
+
+      if (departments && departments.departments) {
+        allDepartments = departments.departments;
+        updateDeptFilter();
+      }
+
+      updateStats(summary);
+      updateCharts(optimizations);
+      updateTable();
+    }
+
+    function updateDeptFilter() {
+      const sel = document.getElementById('departmentFilter');
+      sel.innerHTML = '<option value="">全科室</option>';
+      allDepartments.forEach(d => {
+        const opt = document.createElement('option');
+        opt.value = d; opt.textContent = d;
+        sel.appendChild(opt);
+      });
+      sel.onchange = () => { currentFilter = sel.value; updateCharts(null); updateTable(); };
+    }
+
+    function updateStats(summary) {
+      const total = summary?.total_appointments || allPredictions.length || 0;
+      const rate = summary?.noshow_rate ?? 0;
+      const highRisk = allPredictions.filter(p => (p.noshow_probability ?? p.probability ?? 0) >= 0.4).length;
+      document.getElementById('statTotal').textContent = total;
+      document.getElementById('statNoshow').textContent = (rate * 100).toFixed(1) + '%';
+      document.getElementById('statHighRisk').textContent = highRisk;
+      document.getElementById('statOptimized').textContent = summary?.optimized_noshow_rate != null
+        ? (summary.optimized_noshow_rate * 100).toFixed(1) + '%' : '--';
+    }
+
+    function getFiltered() {
+      if (!currentFilter) return allPredictions;
+      return allPredictions.filter(p => p.department === currentFilter);
+    }
+
+    function updateCharts(optimizations) {
+      const data = getFiltered();
+
+      // Dept bar chart
+      const deptMap = {};
+      data.forEach(p => {
+        const d = p.department || '未知';
+        if (!deptMap[d]) deptMap[d] = { total: 0, noshow: 0 };
+        deptMap[d].total++;
+        if ((p.noshow_probability ?? p.probability ?? 0) >= 0.5) deptMap[d].noshow++;
+      });
+      const deptLabels = Object.keys(deptMap).sort((a, b) => deptMap[b].noshow / deptMap[b].total - deptMap[a].noshow / deptMap[a].total);
+      const deptRates = deptLabels.map(d => (deptMap[d].noshow / deptMap[d].total * 100).toFixed(1));
+
+      if (deptChart) deptChart.destroy();
+      deptChart = new Chart(document.getElementById('deptChart'), {
+        type: 'bar',
+        data: {
+          labels: deptLabels,
+          datasets: [{ label: '爽约率(%)', data: deptRates, backgroundColor: 'rgba(25,118,210,0.7)', borderRadius: 4 }]
+        },
+        options: { responsive: true, maintainAspectRatio: false, plugins: { legend: { display: false } }, scales: { y: { beginAtZero: true, max: 100 } } }
+      });
+
+      // Heatmap: day-of-week vs time-period
+      const days = ['周一','周二','周三','周四','周五','周六','周日'];
+      const periods = ['上午','下午','晚间'];
+      const heatData = [];
+      days.forEach((_, di) => {
+        periods.forEach((_, pi) => {
+          const subset = data.filter(p => {
+            const dow = new Date(p.appointment_date).getDay();
+            return (dow === 0 ? 6 : dow - 1) === di && (p.appointment_time === periods[pi] || (pi === 0 && !p.appointment_time));
+          });
+          const avg = subset.length ? subset.reduce((s, p) => s + (p.noshow_probability ?? p.probability ?? 0), 0) / subset.length : 0;
+          heatData.push({ x: pi, y: di, v: avg });
+        });
+      });
+
+      if (heatmapChart) heatmapChart.destroy();
+      const heatmapColors = heatData.map(d => {
+        const v = d.v;
+        if (v >= 0.5) return `rgba(198,40,40,${0.3 + v * 0.7})`;
+        if (v >= 0.3) return `rgba(239,108,0,${0.3 + v * 0.7})`;
+        return `rgba(46,125,50,${0.3 + v * 0.7})`;
+      });
+      heatmapChart = new Chart(document.getElementById('heatmapChart'), {
+        type: 'matrix',
+        data: {
+          datasets: [{
+            data: heatData,
+            backgroundColor: heatmapColors,
+            borderWidth: 2,
+            borderColor: 'white',
+            width: c => (c.chart.width / 3) - 4,
+            height: c => (c.chart.height / 7) - 4
+          }]
+        },
+        options: {
+          responsive: true, maintainAspectRatio: false,
+          plugins: { legend: { display: false }, tooltip: { callbacks: { label: ctx => `爽约概率: ${(ctx.raw.v * 100).toFixed(1)}%` } } },
+          scales: {
+            x: { ticks: { callback: v => periods[v] || '' }, grid: { display: false } },
+            y: { ticks: { callback: v => days[v] || '' }, grid: { display: false } }
+          }
+        }
+      });
+
+      // Comparison line chart
+      const baseline = summary?.baseline_noshow_rate ?? 0.25;
+      const optimized = summary?.optimized_noshow_rate ?? 0.20;
+      if (compareChart) compareChart.destroy();
+      compareChart = new Chart(document.getElementById('compareChart'), {
+        type: 'line',
+        data: {
+          labels: ['优化前', 'CP-SAT优化后'],
+          datasets: [{
+            label: '空诊率',
+            data: [(baseline * 100).toFixed(1), (optimized * 100).toFixed(1)],
+            borderColor: '#1976d2',
+            backgroundColor: 'rgba(25,118,210,0.1)',
+            fill: true, tension: 0.3
+          }]
+        },
+        options: {
+          responsive: true, maintainAspectRatio: false,
+          plugins: { legend: { display: false } },
+          scales: { y: { beginAtZero: true } }
+        }
+      });
+    }
+
+    function updateTable() {
+      const data = getFiltered().sort((a, b) => (b.noshow_probability ?? b.probability ?? 0) - (a.noshow_probability ?? a.probability ?? 0)).slice(0, 50);
+      const tbody = document.getElementById('highRiskBody');
+      if (!data.length) { tbody.innerHTML = '<tr><td colspan="7" class="loading">暂无数据</td></tr>'; return; }
+      tbody.innerHTML = data.map(p => {
+        const prob = p.noshow_probability ?? p.probability ?? 0;
+        const badge = prob >= 0.5 ? 'badge-high' : prob >= 0.3 ? 'badge-medium' : 'badge-low';
+        const label = prob >= 0.5 ? '高风险' : prob >= 0.3 ? '中风险' : '低风险';
+        return `<tr>
+          <td>${p.patient_id ?? '--'}</td>
+          <td>${p.department ?? '--'}</td>
+          <td>${p.doctor ?? '--'}</td>
+          <td>${p.appointment_date ?? '--'}</td>
+          <td>${p.appointment_time ?? '上午'}</td>
+          <td>${(prob * 100).toFixed(1)}%</td>
+          <td><span class="badge ${badge}">${label}</span></td>
+        </tr>`;
+      }).join('');
+    }
+
+    refreshData();
+  </script>
+</body>
+</html>
